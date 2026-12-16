@@ -1,0 +1,27 @@
+# Render Blueprint: New → Blueprint → pick this repo. Render asks for each key marked sync: false.
+services:
+  - type: web
+    name: omni-geolocator
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npx next start -H 0.0.0.0 -p $PORT
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: LOCATIONIQ_API_KEY
+        sync: false
+      - key: GEOAPIFY_API_KEY
+        sync: false
+      - key: TOMTOM_API_KEY
+        sync: false
+      - key: OPENCAGE_API_KEY
+        sync: false
+      - key: NOMINATIM_ENABLED
+        value: "0"
+      - key: NOMINATIM_CONTACT
+        sync: false
+      - key: NEXT_PUBLIC_GEOAPIFY_MAP_KEY
+        sync: false

@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme {
+  --color-omni: #0b8a4b;
+  --color-omni-dark: #06663a;
+  --font-sans: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html, body { background: #ffffff; color: #0a0a0a; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-omni) 55%, transparent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
