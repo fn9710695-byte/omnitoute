@@ -8,6 +8,7 @@ import { SOURCE_LABEL } from "@/lib/result";
 
 const SERVICE_BADGE: Partial<Record<LocationResult["source"], string>> = {
   geoapify: "Geoapify result",
+  ola_maps: "Ola Maps result",
   locationiq: "LocationIQ result",
   tomtom: "TomTom result",
   opencage: "OpenCage result",

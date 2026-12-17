@@ -51,7 +51,7 @@ function routeFetch(handlers: Record<string, () => Response>) {
   return f;
 }
 const json = (b: unknown, status = 200) => () => new Response(JSON.stringify(b), { status });
-const KEYS = ["TOMTOM_API_KEY", "LOCATIONIQ_API_KEY", "OPENCAGE_API_KEY", "GEOAPIFY_API_KEY", "NOMINATIM_ENABLED"];
+const KEYS = ["OLA_MAPS_API_KEY", "TOMTOM_API_KEY", "LOCATIONIQ_API_KEY", "OPENCAGE_API_KEY", "GEOAPIFY_API_KEY", "NOMINATIM_ENABLED"];
 
 beforeEach(() => {
   for (const k of KEYS) delete process.env[k];
@@ -162,5 +162,49 @@ describe("hints", () => {
     ["nominatim-geocode", "HTTP_429", "", /1 request a second/],
   ] as const)("%s %s", (api, status, msg, re) => {
     expect(explainServiceError(api, status, msg)).toMatch(re);
+  });
+});
+
+describe("Ola Maps", () => {
+  // Shape per Ola Maps' docs: Google-style results under geocodingResults (forward) and results (reverse).
+  const OLA_GEOCODE = {
+    status: "ok",
+    geocodingResults: [
+      {
+        formatted_address: "Waleed Ventures, 12E, 4th Cross, 4th Main, New Gurappana Palya, Bengaluru 560029",
+        place_id: "ola:abc",
+        types: ["establishment"],
+        geometry: { location: { lat: 12.9226757, lng: 77.6013888 }, location_type: "rooftop" },
+        address_components: [{ long_name: "560029", short_name: "560029", types: ["postal_code"] }],
+      },
+    ],
+  };
+
+  it("is asked with the other services and its exact point ranks first when it is a rooftop match", async () => {
+    Object.assign(process.env, { OLA_MAPS_API_KEY: "t-ol", LOCATIONIQ_API_KEY: "t-lq" });
+    const f = routeFetch({ "api.olamaps.io/places/v1/geocode": json(OLA_GEOCODE), "locationiq.com/v1/search": json(LIQ) });
+    const s = await searchAll("12E 4th Cross 4th Main New Gurappana Palya 560029", null);
+    expect(s.asked).toEqual(["Ola Maps", "LocationIQ"]);
+    expect(s.candidates.map((c) => [c.source, c.evidence])).toEqual([
+      ["ola_maps", "strong"],
+      ["locationiq", "weak"],
+    ]);
+    expect(s.candidates[0].location).toEqual({ lat: 12.9226757, lng: 77.6013888 });
+    const ola = new URL(String(f.mock.calls.find((c) => String(c[0]).includes("olamaps"))![0]));
+    expect(ola.searchParams.get("api_key")).toBe("t-ol");
+    expect(JSON.stringify(s)).not.toContain("t-ol");
+  });
+
+  it("is first for addresses of a point", () => {
+    Object.assign(process.env, { OLA_MAPS_API_KEY: "a", GEOAPIFY_API_KEY: "b" });
+    expect(reverseChain(12.9, 77.6).map(([n]) => n)).toEqual(["Ola Maps", "Geoapify"]);
+  });
+
+  it("a refused key explains which value to copy", async () => {
+    process.env.OLA_MAPS_API_KEY = "t-ol";
+    routeFetch({ "api.olamaps.io": json({ message: "Invalid API key" }, 401) });
+    const s = await searchAll("MG Road Bengaluru", null);
+    expect(s.errors[0].api).toBe("ola-geocode");
+    expect(s.errors[0].hint).toMatch(/API Key \(not the client ID or secret\)/);
   });
 });

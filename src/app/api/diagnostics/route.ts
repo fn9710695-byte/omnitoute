@@ -4,6 +4,7 @@ import { limited } from "@/lib/server/http";
 import { geoapifyAutocomplete, geoapifyKey, geoapifyReverse, geoapifySearch } from "@/lib/providers/geoapify";
 import { locationiqAutocomplete, locationiqKey, locationiqReverse, locationiqSearch } from "@/lib/providers/locationiq";
 import { nominatimEnabled, nominatimSearch } from "@/lib/providers/nominatim";
+import { olaAutocomplete, olaGeocode, olaKey, olaReverse } from "@/lib/providers/olamaps";
 import { opencageGeocode, opencageKey } from "@/lib/providers/opencage";
 import { tomtomAutocomplete, tomtomGeocode, tomtomKey, tomtomReverse } from "@/lib/providers/tomtom";
 
@@ -46,12 +47,20 @@ const POINT = [12.9756, 77.6066] as const;
 export async function GET(req: Request) {
   const tooMany = limited(req, "diagnostics", 6);
   if (tooMany) return tooMany;
+  const ol = olaKey();
   const ga = geoapifyKey();
   const lq = locationiqKey();
   const tt = tomtomKey();
   const oc = opencageKey();
   const nom = nominatimEnabled();
   const jobs: Array<Promise<Check | Check[]>> = [];
+  if (ol) {
+    jobs.push(
+      check("ola-geocode", async () => ((await olaGeocode(ADDRESS, null))?.length ? "OK" : "ZERO_RESULTS")),
+      check("ola-reverse", async () => ((await olaReverse(...POINT))?.results.length ? "OK" : "ZERO_RESULTS")),
+      check("ola-autocomplete", async () => ((await olaAutocomplete("Koramangala", null))?.length ? "OK" : "ZERO_RESULTS")),
+    );
+  }
   if (ga) {
     jobs.push(
       check("geoapify-geocode", async () => ((await geoapifySearch(ADDRESS, null))?.length ? "OK" : "ZERO_RESULTS")),
@@ -86,6 +95,7 @@ export async function GET(req: Request) {
 
   const checks = (await Promise.all(jobs)).flat();
   return NextResponse.json({
+    ola: keyHint(ol),
     geoapify: keyHint(ga),
     locationiq: keyHint(lq),
     tomtom: keyHint(tt),

@@ -5,6 +5,7 @@ import { geoapifyKey, geoapifyReverse } from "@/lib/providers/geoapify";
 import type { LocationIqResult } from "@/lib/providers/locationiq";
 import { locationiqKey, locationiqReverse } from "@/lib/providers/locationiq";
 import { nominatimEnabled, nominatimReverse } from "@/lib/providers/nominatim";
+import { olaKey, olaReverse } from "@/lib/providers/olamaps";
 import { opencageKey, opencageReverse } from "@/lib/providers/opencage";
 import { tomtomKey, tomtomReverse } from "@/lib/providers/tomtom";
 
@@ -28,11 +29,12 @@ export const geoapifyAsAddress = (list: GeoapifyResult[] | null) => osmAsAddress
 export const locationiqAsAddress = (list: LocationIqResult[] | null) => osmAsAddress(list && list.map((g) => ({ ...g, type: g.osmType })));
 
 /**
- * Address services for a point, in order: Geoapify, TomTom, LocationIQ, OpenCage,
+ * Address services for a point, in order: Ola Maps, Geoapify, TomTom, LocationIQ, OpenCage,
  * then Nominatim (only if switched on; tried after the keyed services).
  * Only configured ones are listed. Each returns results in the shared address shape.
  */
 export const SERVICE_SOURCE: Record<string, import("@/lib/result").ResultSource> = {
+  "Ola Maps": "ola_maps",
   Geoapify: "geoapify",
   TomTom: "tomtom",
   LocationIQ: "locationiq",
@@ -42,6 +44,7 @@ export const SERVICE_SOURCE: Record<string, import("@/lib/result").ResultSource>
 
 export function reverseChain(lat: number, lng: number): Array<[string, () => Promise<Rev>]> {
   const tries: Array<[string, () => Promise<Rev>]> = [];
+  if (olaKey()) tries.push(["Ola Maps", () => olaReverse(lat, lng)]);
   if (geoapifyKey()) tries.push(["Geoapify", async () => geoapifyAsAddress(await geoapifyReverse(lat, lng))]);
   if (tomtomKey()) tries.push(["TomTom", async () => osmAsAddress((await tomtomReverse(lat, lng))?.map((g) => ({ ...g, placeId: g.id })) ?? null)]);
   if (locationiqKey()) tries.push(["LocationIQ", async () => locationiqAsAddress(await locationiqReverse(lat, lng))]);

@@ -88,7 +88,7 @@ export const SearchBox = forwardRef<SearchHandle, Props>(function SearchBox({ bu
         main: s.main,
         secondary: s.secondary,
         type: s.type,
-        provider: ({ ga: "Geoapify", lq: "LocationIQ", tt: "TomTom" } as Record<string, string>)[s.placeId.slice(0, 2)] ?? "Geoapify",
+        provider: ({ ol: "Ola Maps", ga: "Geoapify", lq: "LocationIQ", tt: "TomTom" } as Record<string, string>)[s.placeId.slice(0, 2)] ?? "Geoapify",
         lat: loc.lat,
         lng: loc.lng,
       });

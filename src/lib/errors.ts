@@ -4,6 +4,9 @@ export type ServiceApi =
   | "geocoding"
   | "reverse-geocoding"
   | "autocomplete"
+  | "ola-geocode"
+  | "ola-reverse"
+  | "ola-autocomplete"
   | "geoapify-geocode"
   | "geoapify-reverse"
   | "geoapify-autocomplete"
@@ -22,6 +25,9 @@ export const API_LABEL: Record<ServiceApi, string> = {
   geocoding: "Address search",
   "reverse-geocoding": "Address for a point",
   autocomplete: "Suggestions",
+  "ola-geocode": "Ola Maps: Geocoding",
+  "ola-reverse": "Ola Maps: Reverse Geocoding",
+  "ola-autocomplete": "Ola Maps: Autocomplete",
   "geoapify-geocode": "Geoapify: Geocoding",
   "geoapify-reverse": "Geoapify: Reverse Geocoding",
   "geoapify-autocomplete": "Geoapify: Address Autocomplete",
@@ -55,12 +61,19 @@ export class ServiceError extends Error {
 }
 
 const NO_KEY =
-  "No geocoding service is set up. Add at least one of LOCATIONIQ_API_KEY, GEOAPIFY_API_KEY, TOMTOM_API_KEY or OPENCAGE_API_KEY (or NOMINATIM_ENABLED=1) in Render → Environment, then redeploy.";
+  "No geocoding service is set up. Add at least one of OLA_MAPS_API_KEY, LOCATIONIQ_API_KEY, GEOAPIFY_API_KEY, TOMTOM_API_KEY or OPENCAGE_API_KEY (or NOMINATIM_ENABLED=1) in Render → Environment, then redeploy.";
 
 /** Work out what went wrong and how to fix it. */
 export function explainServiceError(api: ServiceApi, status: string, message = ""): string {
   const m = message.toLowerCase();
   if (status === "MISSING_KEY") return NO_KEY;
+  if (api.startsWith("ola-")) {
+    if (status === "HTTP_429") return "Ola Maps' rate limit or free monthly allowance (100,000 requests per API) was reached. Wait, or raise the limit in the Ola Maps console.";
+    if (status === "HTTP_401" || status === "HTTP_403" || m.includes("api key") || m.includes("unauthor")) {
+      return "Ola Maps refused the key. In maps.olakrutrim.com → your project → Credentials, copy the API Key (not the client ID or secret) into OLA_MAPS_API_KEY, then redeploy. Remove any website or IP restriction from this key.";
+    }
+    return simple("Ola Maps", "OLA_MAPS_API_KEY", "maps.olakrutrim.com → your project → Credentials → API Key", "100,000 requests per API a month", status, m);
+  }
   if (api.startsWith("geoapify-")) {
     if (status === "HTTP_429") return "Geoapify's daily credits or rate limit (free plan: 3,000 a day, 5 a second) were used up. Wait, or upgrade the plan.";
     return simple("Geoapify", "GEOAPIFY_API_KEY", "myprojects.geoapify.com → your project → API Keys (no website or IP restriction on this server key)", "3,000 credits a day", status, m);

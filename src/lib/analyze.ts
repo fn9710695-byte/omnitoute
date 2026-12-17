@@ -37,7 +37,7 @@ const FORMAT_TEXT: Record<ParsedCoordinate["format"], string> = {
 /** Geoapify's reverse result in the shape the rest of the pipeline uses. */
 export { geoapifyAsAddress } from "@/lib/reverse";
 
-/** Add the nearest address to an exact point: Geoapify, TomTom, LocationIQ, OpenCage, then Nominatim, whichever are configured. Optional; the point stands without it. */
+/** Add the nearest address to an exact point: Ola Maps, Geoapify, TomTom, LocationIQ, OpenCage, then Nominatim, whichever are configured. Optional; the point stands without it. */
 async function addressFor(p: LatLng, errors: ApiErr[], steps: string[]) {
   const tries = reverseChain(p.lat, p.lng);
   for (const [name, run] of tries) {

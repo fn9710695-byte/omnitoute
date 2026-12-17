@@ -4,9 +4,10 @@ import { ServiceError } from "@/lib/errors";
 import { geoapifyKey, geoapifySearch } from "@/lib/providers/geoapify";
 import { locationiqKey, locationiqSearch } from "@/lib/providers/locationiq";
 import { nominatimEnabled, nominatimSearch } from "@/lib/providers/nominatim";
+import { olaGeocode, olaKey } from "@/lib/providers/olamaps";
 import { opencageGeocode, opencageKey } from "@/lib/providers/opencage";
 import { tomtomGeocode, tomtomKey } from "@/lib/providers/tomtom";
-import { fromGeoapify, fromLocationIq, fromNominatim, fromOpenCage, fromTomTom, type LocationResult } from "@/lib/result";
+import { fromGeoapify, fromLocationIq, fromNominatim, fromOla, fromOpenCage, fromTomTom, type LocationResult } from "@/lib/result";
 
 export type ApiErr = ReturnType<ServiceError["toJSON"]>;
 
@@ -22,6 +23,7 @@ export interface SearchOutcome {
 
 export function configuredServices() {
   return {
+    ola: !!olaKey(),
     geoapify: !!geoapifyKey(),
     locationiq: !!locationiqKey(),
     tomtom: !!tomtomKey(),
@@ -31,7 +33,7 @@ export function configuredServices() {
 }
 
 /**
- * Ask every configured keyed service in parallel (TomTom, LocationIQ, OpenCage, Geoapify);
+ * Ask every configured keyed service in parallel (Ola Maps, TomTom, LocationIQ, OpenCage, Geoapify);
  * Nominatim only if none found anything. Every answer is kept separately with its own
  * evidence. Nothing is averaged, and agreement is never treated as proof.
  */
@@ -48,6 +50,19 @@ export async function searchAll(query: string, bias: LatLng | null, _placeName: 
   };
 
   const jobs: Array<Promise<void>> = [];
+  if (svc.ola) {
+    asked.push("Ola Maps");
+    jobs.push(
+      olaGeocode(query, bias).then(
+        (list) => {
+          const rs = list ?? [];
+          steps.push(`Ola Maps returned ${rs.length} match(es).`);
+          for (const r of rs) candidates.push(fromOla(r, query));
+        },
+        keep,
+      ),
+    );
+  }
   if (svc.locationiq) {
     asked.push("LocationIQ");
     jobs.push(
@@ -119,7 +134,7 @@ export async function searchAll(query: string, bias: LatLng | null, _placeName: 
         "MISSING_KEY",
         "No geocoding service is configured",
         null,
-        "Add at least one of LOCATIONIQ_API_KEY, GEOAPIFY_API_KEY, TOMTOM_API_KEY or OPENCAGE_API_KEY (or NOMINATIM_ENABLED=1) in Render → Environment, then redeploy.",
+        "Add at least one of OLA_MAPS_API_KEY, LOCATIONIQ_API_KEY, GEOAPIFY_API_KEY, TOMTOM_API_KEY or OPENCAGE_API_KEY (or NOMINATIM_ENABLED=1) in Render → Environment, then redeploy.",
       ).toJSON(),
     );
   }
@@ -128,11 +143,12 @@ export async function searchAll(query: string, bias: LatLng | null, _placeName: 
 
 const EVIDENCE_RANK = { strong: 0, moderate: 1, weak: 2 } as const;
 const SOURCE_RANK: Record<string, number> = {
-  tomtom: 0, // TomTom has point addresses for many Indian cities
-  geoapify: 1,
-  locationiq: 2,
-  opencage: 3,
-  nominatim: 4,
+  ola_maps: 0, // built on Indian address and place data
+  tomtom: 1, // point addresses for many Indian cities
+  geoapify: 2,
+  locationiq: 3,
+  opencage: 4,
+  nominatim: 5,
 };
 
 /**

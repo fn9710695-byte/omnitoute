@@ -17,6 +17,7 @@ interface Check {
 }
 type KeyHint = { length: number; endsWith: string } | null;
 interface Diag {
+  ola: KeyHint;
   geoapify: KeyHint;
   locationiq: KeyHint;
   tomtom: KeyHint;
@@ -26,7 +27,8 @@ interface Diag {
   checkedAt: string;
 }
 
-const SERVICES: Array<{ key: "locationiq" | "geoapify" | "tomtom" | "opencage"; label: string; unset: string; note?: string }> = [
+const SERVICES: Array<{ key: "ola" | "locationiq" | "geoapify" | "tomtom" | "opencage"; label: string; unset: string; note?: string }> = [
+  { key: "ola", label: "Ola Maps (OLA_MAPS_API_KEY)", unset: "Not set. Add an API key from maps.olakrutrim.com → your project → Credentials (100,000 free requests per API a month)." },
   { key: "locationiq", label: "LocationIQ (LOCATIONIQ_API_KEY)", unset: "Not set. Add an access token from my.locationiq.com → Access Tokens (5,000 free requests a day)." },
   { key: "geoapify", label: "Geoapify (GEOAPIFY_API_KEY)", unset: "Not set. Add a key from myprojects.geoapify.com → API Keys (3,000 free credits a day)." },
   { key: "tomtom", label: "TomTom (TOMTOM_API_KEY)", unset: "Not set. Add a key from developer.tomtom.com → Dashboard → Keys (20,000 free geocoding requests a month)." },
@@ -34,6 +36,7 @@ const SERVICES: Array<{ key: "locationiq" | "geoapify" | "tomtom" | "opencage"; 
 ];
 
 const FIXES: Array<[string, string]> = [
+  ["Ola Maps HTTP 401/403", "The key is wrong or restricted. Copy the API Key (not the client ID or secret) from maps.olakrutrim.com → Credentials into OLA_MAPS_API_KEY, with no website or IP restriction."],
   ["LocationIQ HTTP 401", "The token is wrong, or not active until you confirm your email. Copy it from my.locationiq.com → Access Tokens into LOCATIONIQ_API_KEY."],
   ["LocationIQ HTTP 429", "The free plan's limit was hit: 2 requests a second, or 5,000 a day."],
   ["Geoapify HTTP 401/403", "The key is wrong or restricted. Copy it from myprojects.geoapify.com → API Keys into GEOAPIFY_API_KEY, without website or IP restrictions."],
@@ -69,7 +72,7 @@ export default function Diagnostics() {
     run();
   }, [run]);
 
-  const anyKey = !!diag && (diag.locationiq || diag.geoapify || diag.tomtom || diag.opencage || diag.nominatim);
+  const anyKey = !!diag && (diag.ola || diag.locationiq || diag.geoapify || diag.tomtom || diag.opencage || diag.nominatim);
 
   const Row = ({ label, ok, children }: { label: string; ok: boolean | null; children: React.ReactNode }) => (
     <li className="flex gap-3 border-t border-neutral-100 py-3 first:border-t-0">

@@ -16,13 +16,14 @@ Every result shows its source, its evidence (strong, moderate or weak) and why. 
 
 | Service | Used for | Free allowance |
 |---|---|---|
+| [Ola Maps](https://maps.olakrutrim.com/pricing) | search, suggestions, address for a point | 100,000 requests per API a month |
 | [LocationIQ](https://locationiq.com/pricing) | search, suggestions, address for a point | 5,000 requests a day, 2 a second |
 | [Geoapify](https://www.geoapify.com/pricing) | search, suggestions, address for a point, map | 3,000 credits a day |
 | [TomTom](https://developer.tomtom.com) | search, suggestions, address for a point | 20,000 geocoding + 20,000 reverse requests a month |
 | [OpenCage](https://opencagedata.com/pricing) | search, address for a point | 2,500 requests a day (free trial is **testing only**) |
 | [OpenStreetMap Nominatim](https://operations.osmfoundation.org/policies/nominatim) | last-resort search and address | no key; strict usage policy (below) |
 
-Ranking: evidence first, then TomTom, Geoapify, LocationIQ, OpenCage, Nominatim. Suggestions while typing come from the first service that answers: Geoapify, LocationIQ, then TomTom.
+Ranking: evidence first, then Ola Maps, TomTom, Geoapify, LocationIQ, OpenCage, Nominatim. Suggestions while typing come from the first service that answers: Ola Maps, Geoapify, LocationIQ, then TomTom. Addresses for a point: Ola Maps, Geoapify, TomTom, LocationIQ, OpenCage, then Nominatim.
 
 ### Nominatim usage policy
 
@@ -45,6 +46,7 @@ Set these in **Render → your service → Environment** (or `.env.local` for lo
 
 | Name | Where to get it |
 |---|---|
+| `OLA_MAPS_API_KEY` | maps.olakrutrim.com → your project → Credentials → **API Key** (not the client ID or secret) |
 | `LOCATIONIQ_API_KEY` | my.locationiq.com → Access Tokens (confirm your email first) |
 | `GEOAPIFY_API_KEY` | myprojects.geoapify.com → your project → API Keys |
 | `TOMTOM_API_KEY` | developer.tomtom.com → Dashboard → Keys |

@@ -10,6 +10,7 @@ export type ResultSource =
   | "screenshot_plus_code" // Plus Code shown in the screenshot, decoded mathematically
   | "screenshot_digipin" // India Post DIGIPIN shown in the screenshot or typed, decoded mathematically
   | "geoapify"
+  | "ola_maps"
   | "locationiq"
   | "tomtom"
   | "opencage"
@@ -22,6 +23,7 @@ export const SOURCE_LABEL: Record<ResultSource, string> = {
   screenshot_plus_code: "Plus Code shown in the screenshot",
   screenshot_digipin: "India Post DIGIPIN (decoded exactly)",
   geoapify: "Geoapify Geocoding (OpenStreetMap data)",
+  ola_maps: "Ola Maps Geocoding",
   locationiq: "LocationIQ Geocoding (OpenStreetMap data)",
   tomtom: "TomTom Geocoding",
   opencage: "OpenCage Geocoding (open data)",
@@ -237,4 +239,13 @@ export function fromNominatim(g: import("@/lib/providers/locationiq").LocationIq
     placeId: g.placeId ? `osm:${g.placeId}` : null,
     explanation: [`OpenStreetMap Nominatim matched “${query}” as ${g.osmClass}/${g.osmType}. It was asked only because no other service found a match.`, r.explanation[1]],
   };
+}
+
+/** Ola Maps: judged by the location type it reports, like any address result, and labelled as Ola's. */
+export function fromOla(r: import("@/lib/address").AddressResult, query: string): LocationResult {
+  const base = fromAddress(r, "ola_maps", "OK", query);
+  const lt = r.geometry.location_type;
+  const explanation = [`Ola Maps matched “${query}” with location type ${lt}.`];
+  if (base.evidence !== "strong") explanation.push("The point may be a street or area centre rather than a door. Confirm or move the marker.");
+  return { ...base, serviceStatus: null, precision: (PRECISION_TEXT[lt] ?? lt).replace("matched", "Ola Maps matched"), explanation };
 }
