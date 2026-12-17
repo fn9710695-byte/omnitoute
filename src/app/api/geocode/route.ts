@@ -38,6 +38,7 @@ export async function POST(req: Request) {
     notes: a.notes,
     warnings: a.warnings,
     steps: a.steps,
+    ai: a.ai ?? null,
     status: a.primary ? "OK" : "ZERO_RESULTS",
   });
 }

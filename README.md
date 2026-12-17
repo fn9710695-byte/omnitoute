@@ -12,6 +12,17 @@ Exact coordinates for delivery riders in India, from:
 
 Every result shows its source, its evidence (strong, moderate or weak) and why. Coordinates found in the text itself (links, typed coordinates, DIGIPIN, Plus Codes) are used exactly. Addresses go to every configured service at once; each answer keeps its own point. **Nothing is ever averaged, and no coordinates are made up.** When no service is sure, the app says so and offers the customer share link.
 
+## AI address reading (optional)
+
+Set one of `OPENAI_API_KEY`, `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` and the app uses that model the way delivery companies use address intelligence:
+
+1. **Read** the address into parts (business, house number, building, street, area, landmark, city, PIN code) and write 1–3 cleaner searches, most specific first.
+2. **Search** every map service with the two most specific searches; each answer keeps its own point.
+3. **Check PIN codes** (rule-based, no AI): a result in a different PIN code is moved down and marked weak.
+4. **Choose**: the model compares the real results' addresses with the address and picks the one that refers to the same place, or says none clearly matches.
+
+The model never outputs coordinates and cannot change them: every point comes from a map service (or from the text itself, for coordinates, links, DIGIPINs and Plus Codes). If the AI call fails, the app searches as before. Addresses are sent to the AI provider you choose, so check your company's rules on sharing customer data. `AI_ENABLED=0` switches it off.
+
 ## Geocoding services
 
 | Service | Used for | Free allowance |
@@ -46,6 +57,8 @@ Set these in **Render → your service → Environment** (or `.env.local` for lo
 
 | Name | Where to get it |
 |---|---|
+| `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | optional AI address reading; set one (platform.openai.com, aistudio.google.com, console.anthropic.com) |
+| `AI_PROVIDER`, `OPENAI_MODEL`, `GEMINI_MODEL`, `ANTHROPIC_MODEL`, `AI_ENABLED` | optional: pick the provider or model, or `AI_ENABLED=0` to switch AI off |
 | `OLA_MAPS_API_KEY` | maps.olakrutrim.com → your project → Credentials → **API Key** (not the client ID or secret) |
 | `LOCATIONIQ_API_KEY` | my.locationiq.com → Access Tokens (confirm your email first) |
 | `GEOAPIFY_API_KEY` | myprojects.geoapify.com → your project → API Keys |

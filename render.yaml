@@ -11,6 +11,12 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
       - key: OLA_MAPS_API_KEY
         sync: false
       - key: LOCATIONIQ_API_KEY

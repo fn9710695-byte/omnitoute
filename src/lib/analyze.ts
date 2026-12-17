@@ -8,7 +8,9 @@ import { expandMapShortLink } from "@/lib/geo/links";
 import { ServiceError } from "@/lib/errors";
 import { PRECISION_TEXT, SOURCE_LABEL, withDigipin, type LocationResult } from "@/lib/result";
 import { reverseChain } from "@/lib/reverse";
-import { searchAll, type ApiErr } from "@/lib/search";
+import { rankCandidates, searchAll, type ApiErr } from "@/lib/search";
+import { aiConfig } from "@/lib/ai/llm";
+import { chooseCandidate, understandAddress, type ParsedAddress } from "@/lib/ai/address";
 
 export { rankCandidates } from "@/lib/search";
 
@@ -23,6 +25,31 @@ export interface Analysis {
   warnings: string[];
   notes: string[];
   serviceErrors: ApiErr[];
+  /** What the AI model (if any) read and chose. It never supplies coordinates. */
+  ai?: { provider: string; model: string; parsed: ParsedAddress | null; choice: { index: number | null; reason: string } | null } | null;
+}
+
+function describeParsed(p: ParsedAddress): string {
+  const parts: Array<[string, string | null]> = [
+    ["business", p.businessName],
+    ["house", p.houseNumber],
+    ["building", p.building],
+    ["street", p.street],
+    ["area", p.locality],
+    ["landmark", p.landmark],
+    ["city", p.city],
+    ["PIN", p.pincode],
+  ];
+  return parts.filter(([, v]) => v).map(([k, v]) => `${k} “${v}”`).join(", ") || p.cleaned;
+}
+
+/** Drop a repeat of the same service's answer within 15 m (the same answer found by two searches). */
+function dedupe(list: LocationResult[]): LocationResult[] {
+  const out: LocationResult[] = [];
+  for (const c of list) {
+    if (!out.some((o) => o.source === c.source && haversineM(o.location, c.location) < 15)) out.push(c);
+  }
+  return out;
 }
 
 const FORMAT_TEXT: Record<ParsedCoordinate["format"], string> = {
@@ -196,25 +223,90 @@ export async function analyzeText(ocrText: string, bias: LatLng | null, kind: "s
   }
 
   // 5) Address, place name, landmark or postal code: ask the geocoding services.
-  const queries = kind === "text" ? [ocrText.trim().replace(/\s+/g, " ").slice(0, 400)] : buildQueries(extracted);
-  if (!queries.length) {
+  const baseQueries = kind === "text" ? [ocrText.trim().replace(/\s+/g, " ").slice(0, 400)] : buildQueries(extracted);
+  if (!baseQueries.length) {
     if (extracted.looksLikeMapScreen) {
       warnings.push(
         "This looks like a map or location screen, but it shows no address, coordinates or link. The exact pin position can't be read from the picture. Search the address by hand, or ask the sender for a location link.",
       );
     }
-    return { ocrText, extracted, queries, primary: null, alternatives: [], steps: ["No address, coordinates, link or place name could be read."], warnings, notes, serviceErrors };
+    return { ocrText, extracted, queries: baseQueries, primary: null, alternatives: [], steps: ["No address, coordinates, link or place name could be read."], warnings, notes, serviceErrors, ai: null };
   }
 
+  // 5a) If an AI key is set, let the model read the address into parts and cleaner searches.
+  //     It never supplies coordinates: every point below comes from a geocoding service.
+  const ai = aiConfig();
+  let parsed: ParsedAddress | null = null;
+  const addressText = kind === "text" ? baseQueries[0] : [extracted.placeName, ...extracted.addressLines].filter(Boolean).join(", ") || baseQueries[0];
+  if (ai) {
+    try {
+      parsed = await understandAddress(addressText);
+      steps.push(`${ai.label} read the address as: ${describeParsed(parsed)}.`);
+    } catch (e) {
+      if (e instanceof ServiceError) serviceErrors.push(e.toJSON() as ApiErr);
+      notes.push("The AI step was skipped, so the address was searched as typed.");
+    }
+  }
+  const queries = [...new Set([...(parsed?.queries ?? []), ...baseQueries])].slice(0, 3);
+
+  // 5b) Search. With AI, the two most specific searches are both run (one after the other, to respect
+  //     the services' per-second limits) and their answers kept side by side; nothing is averaged.
   let s = await searchAll(queries[0], bias, extracted.placeName);
   steps.push(`Searched ${s.asked.join(", ") || "no service"} for “${queries[0]}”.`, ...s.steps);
-  if (!s.candidates.length && queries[1]) {
+  if (queries[1] && (parsed || !s.candidates.length)) {
     const s2 = await searchAll(queries[1], bias, extracted.placeName);
-    steps.push(`Nothing found, so searched again for “${queries[1]}”.`, ...s2.steps);
-    s = { ...s2, errors: [...s.errors, ...s2.errors], notes: [...s.notes, ...s2.notes] };
+    steps.push(`${s.candidates.length ? "Also searched" : "Nothing found, so searched again"} for “${queries[1]}”.`, ...s2.steps);
+    s = { ...s2, candidates: dedupe([...s.candidates, ...s2.candidates]), errors: [...s.errors, ...s2.errors], notes: [...s.notes, ...s2.notes] };
+    s.candidates = rankCandidates(s.candidates);
   }
   serviceErrors.push(...s.errors);
   notes.push(...s.notes);
+
+  // 5c) PIN code check (no AI): a result in a different PIN code is a different place.
+  const pin = parsed?.pincode ?? extracted.postalCodes[0] ?? null;
+  if (pin && s.candidates.length) {
+    const ok: LocationResult[] = [];
+    const off: LocationResult[] = [];
+    for (const c of s.candidates) {
+      const cp = c.addressComponents.find((a) => a.types.includes("postal_code"))?.long.replace(/\s/g, "");
+      if (cp && cp !== pin) {
+        c.evidence = "weak";
+        c.explanation.push(`This result is in PIN code ${cp}, but the address says ${pin}, so it is probably a different place.`);
+        off.push(c);
+      } else {
+        if (cp === pin) c.explanation.push(`PIN code ${pin} matches the address.`);
+        ok.push(c);
+      }
+    }
+    if (off.length) steps.push(`Moved ${off.length} result(s) with a different PIN code to the end.`);
+    s.candidates = [...ok, ...off];
+  }
+
+  // 5d) With AI: ask the model which real result refers to the same place. It can only reorder.
+  let aiChoice: { index: number | null; reason: string } | null = null;
+  if (ai && parsed && s.candidates.length > 1) {
+    try {
+      const pool = s.candidates.slice(0, 8);
+      aiChoice = await chooseCandidate(
+        parsed.cleaned,
+        pool.map((c) => ({ label: [c.name, c.formattedAddress].filter(Boolean).join(", ") || "(no address)", source: SOURCE_LABEL[c.source], precision: c.precision })),
+      );
+      if (aiChoice.index != null) {
+        const pick = pool[aiChoice.index];
+        const samePinProblem = pick.explanation.some((x) => x.includes("probably a different place"));
+        if (!samePinProblem) {
+          s.candidates = [pick, ...s.candidates.filter((c) => c !== pick)];
+          pick.explanation.push(`${ai.label} judged this the best match for the address: ${aiChoice.reason} The point itself is ${SOURCE_LABEL[pick.source]}'s, unchanged.`);
+          steps.push(`${ai.label} compared ${pool.length} results and picked the ${SOURCE_LABEL[pick.source]} result.`);
+        }
+      } else {
+        steps.push(`${ai.label} compared the results and found none that clearly matches the address: ${aiChoice.reason}`);
+        warnings.push("None of the results clearly matches this address. Check the pin on the map, or ask the customer for their location.");
+      }
+    } catch (e) {
+      if (e instanceof ServiceError) serviceErrors.push(e.toJSON() as ApiErr);
+    }
+  }
 
   const primary = s.candidates[0] ?? null;
   if (primary && kind === "screenshot") {
@@ -224,5 +316,5 @@ export async function analyzeText(ocrText: string, bias: LatLng | null, kind: "s
     }
     primary.explanation.unshift("Found by searching with text read from the screenshot.");
   }
-  return { ocrText, extracted, queries, primary, alternatives: s.candidates.slice(1, 6), steps, warnings, notes, serviceErrors };
+  return { ocrText, extracted, queries, primary, alternatives: s.candidates.slice(1, 6), steps, warnings, notes, serviceErrors, ai: ai ? { provider: ai.label, model: ai.model, parsed, choice: aiChoice } : null };
 }

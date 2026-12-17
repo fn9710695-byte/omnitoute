@@ -17,6 +17,7 @@ interface Check {
 }
 type KeyHint = { length: number; endsWith: string } | null;
 interface Diag {
+  ai: { provider: string; model: string; key: KeyHint } | null;
   ola: KeyHint;
   geoapify: KeyHint;
   locationiq: KeyHint;
@@ -36,6 +37,9 @@ const SERVICES: Array<{ key: "ola" | "locationiq" | "geoapify" | "tomtom" | "ope
 ];
 
 const FIXES: Array<[string, string]> = [
+  ["AI HTTP 401/403", "The AI provider refused the key. Check the key in your host's settings."],
+  ["AI HTTP 404 or model error", "Your AI account can't use the default model. Set OPENAI_MODEL, GEMINI_MODEL or ANTHROPIC_MODEL to one it can use."],
+  ["AI HTTP 429", "The AI provider's limit or credit is used up. Address search keeps working without AI."],
   ["Ola Maps HTTP 401/403", "The key is wrong or restricted. Copy the API Key (not the client ID or secret) from maps.olakrutrim.com → Credentials into OLA_MAPS_API_KEY, with no website or IP restriction."],
   ["LocationIQ HTTP 401", "The token is wrong, or not active until you confirm your email. Copy it from my.locationiq.com → Access Tokens into LOCATIONIQ_API_KEY."],
   ["LocationIQ HTTP 429", "The free plan's limit was hit: 2 requests a second, or 5,000 a day."],
@@ -108,6 +112,13 @@ export default function Diagnostics() {
         )}
 
         <ul className="rounded-2xl border border-neutral-200 px-4">
+          <Row label="AI address reading (OPENAI_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY)" ok={diag ? (diag.ai ? true : null) : null}>
+            {!diag
+              ? "Checking…"
+              : diag.ai
+                ? `${diag.ai.provider}, model ${diag.ai.model}. Key: ${diag.ai.key?.length} characters, ending in “${diag.ai.key?.endsWith}”. It reads and compares addresses; coordinates always come from the map services.`
+                : "Not set. Add an AI key to have addresses read into parts, searched more precisely, and the best match picked. Optional."}
+          </Row>
           {SERVICES.map((s) => {
             const k = diag?.[s.key];
             return (

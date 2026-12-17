@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { API_LABEL, ServiceError, type ServiceApi } from "@/lib/errors";
 import { limited } from "@/lib/server/http";
+import { aiConfig } from "@/lib/ai/llm";
+import { understandAddress } from "@/lib/ai/address";
 import { geoapifyAutocomplete, geoapifyKey, geoapifyReverse, geoapifySearch } from "@/lib/providers/geoapify";
 import { locationiqAutocomplete, locationiqKey, locationiqReverse, locationiqSearch } from "@/lib/providers/locationiq";
 import { nominatimEnabled, nominatimSearch } from "@/lib/providers/nominatim";
@@ -47,6 +49,7 @@ const POINT = [12.9756, 77.6066] as const;
 export async function GET(req: Request) {
   const tooMany = limited(req, "diagnostics", 6);
   if (tooMany) return tooMany;
+  const ai = aiConfig();
   const ol = olaKey();
   const ga = geoapifyKey();
   const lq = locationiqKey();
@@ -54,6 +57,7 @@ export async function GET(req: Request) {
   const oc = opencageKey();
   const nom = nominatimEnabled();
   const jobs: Array<Promise<Check | Check[]>> = [];
+  if (ai) jobs.push(check("ai", async () => ((await understandAddress("12E 4th cross 4th main old gurappanpalya btm 1st stage blr 560029")).queries.length ? "OK" : "ZERO_RESULTS")));
   if (ol) {
     jobs.push(
       check("ola-geocode", async () => ((await olaGeocode(ADDRESS, null))?.length ? "OK" : "ZERO_RESULTS")),
@@ -95,6 +99,7 @@ export async function GET(req: Request) {
 
   const checks = (await Promise.all(jobs)).flat();
   return NextResponse.json({
+    ai: ai ? { provider: ai.label, model: ai.model, key: keyHint(ai.key) } : null,
     ola: keyHint(ol),
     geoapify: keyHint(ga),
     locationiq: keyHint(lq),

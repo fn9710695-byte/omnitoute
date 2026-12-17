@@ -1,6 +1,7 @@
 // Turns each geocoding service's error responses into plain explanations and fixes.
 
 export type ServiceApi =
+  | "ai"
   | "geocoding"
   | "reverse-geocoding"
   | "autocomplete"
@@ -22,6 +23,7 @@ export type ServiceApi =
   | "nominatim-reverse";
 
 export const API_LABEL: Record<ServiceApi, string> = {
+  ai: "AI address reading",
   geocoding: "Address search",
   "reverse-geocoding": "Address for a point",
   autocomplete: "Suggestions",
@@ -66,7 +68,16 @@ const NO_KEY =
 /** Work out what went wrong and how to fix it. */
 export function explainServiceError(api: ServiceApi, status: string, message = ""): string {
   const m = message.toLowerCase();
-  if (status === "MISSING_KEY") return NO_KEY;
+  if (status === "MISSING_KEY" && api !== "ai") return NO_KEY;
+  if (api === "ai") {
+    if (status === "MISSING_KEY") return "No AI key is set. Add OPENAI_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY to let AI read and compare addresses. Address search still works without it.";
+    if (status === "HTTP_401" || status === "HTTP_403") return "The AI provider refused the key. Check OPENAI_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY in your host's settings, then redeploy.";
+    if (status === "HTTP_404" || m.includes("model")) return "The AI provider doesn't offer that model to this key. Set OPENAI_MODEL, GEMINI_MODEL or ANTHROPIC_MODEL to a model your account can use.";
+    if (status === "HTTP_429") return "The AI provider's rate limit or credit was used up. Address search still works without AI; check your plan or billing with the AI provider.";
+    if (status === "BAD_OUTPUT") return "The AI model's answer couldn't be read, so it was ignored. Address search still works.";
+    if (status === "TIMEOUT" || status === "NETWORK_ERROR") return "The AI provider didn't answer in time, so it was skipped. Address search still works.";
+    return "The AI step failed and was skipped. Address search still works.";
+  }
   if (api.startsWith("ola-")) {
     if (status === "HTTP_429") return "Ola Maps' rate limit or free monthly allowance (100,000 requests per API) was reached. Wait, or raise the limit in the Ola Maps console.";
     if (status === "HTTP_401" || status === "HTTP_403" || m.includes("api key") || m.includes("unauthor")) {
